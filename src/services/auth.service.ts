@@ -1,6 +1,4 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import crypto from 'node:crypto';
+import { saveImage, deleteImage } from './image-storage.service.js';
 
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -205,57 +203,32 @@ export const updateUserAvatar = async (
     throw new Error('USER_NOT_FOUND');
   }
 
-  const uploadDirectory = path.resolve(
-    'uploads',
-    'avatars',
-  );
+  const avatarUrl = await saveImage('avatars', file);
 
-  await fs.mkdir(uploadDirectory, {
-    recursive: true,
-  });
-
-  const extension =
-    path.extname(file.originalname) || '.jpg';
-
-  const filename = `${crypto.randomUUID()}${extension}`;
-
-  const filePath = path.join(
-    uploadDirectory,
-    filename,
-  );
-
-  await fs.writeFile(
-    filePath,
-    file.buffer,
-  );
-
-  const avatarUrl = `/uploads/avatars/${filename}`;
-
-  const updatedUser = await prisma.user.update({
-    where: {
-      id: userId,
-    },
-    data: {
-      avatar: avatarUrl,
-    },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      avatar: true,
-    },
-  });
+  let updatedUser;
+  try {
+    updatedUser = await prisma.user.update({
+      where: {
+        id: userId,
+      },
+      data: {
+        avatar: avatarUrl,
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        avatar: true,
+      },
+    });
+  } catch (error) {
+    await deleteImage(avatarUrl).catch(console.error);
+    throw error;
+  }
 
   if (user.avatar) {
-    const oldAvatarPath = path.resolve(
-      user.avatar.replace(
-        /^\/uploads\//,
-        'uploads/',
-      ),
-    );
-
     try {
-      await fs.unlink(oldAvatarPath);
+      await deleteImage(user.avatar);
     } catch (error) {
       console.error(
         'Failed to delete old avatar:',
@@ -291,15 +264,8 @@ export const deleteUser = async (
   });
 
   if (user.avatar) {
-    const avatarPath = path.resolve(
-      user.avatar.replace(
-        /^\/uploads\//,
-        'uploads/',
-      ),
-    );
-
     try {
-      await fs.unlink(avatarPath);
+      await deleteImage(user.avatar);
     } catch (error) {
       console.error(
         'Failed to delete user avatar:',

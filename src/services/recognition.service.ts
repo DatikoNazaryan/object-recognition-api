@@ -1,6 +1,4 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import crypto from 'node:crypto';
+import { saveImage, deleteImage } from './image-storage.service.js';
 
 import prisma from '../lib/prisma.js';
 
@@ -10,36 +8,6 @@ interface CreateRecognitionInput {
   confidence: number;
   file: Express.Multer.File;
 }
-
-const saveImage = async (
-  file: Express.Multer.File,
-): Promise<string> => {
-  const uploadDirectory = path.resolve(
-    'uploads',
-    'recognitions',
-  );
-
-  await fs.mkdir(uploadDirectory, {
-    recursive: true,
-  });
-
-  const extension =
-    path.extname(file.originalname) || '.jpg';
-
-  const filename = `${crypto.randomUUID()}${extension}`;
-
-  const filePath = path.join(
-    uploadDirectory,
-    filename,
-  );
-
-  await fs.writeFile(
-    filePath,
-    file.buffer,
-  );
-
-  return `/uploads/recognitions/${filename}`;
-};
 
 export const createRecognition = async ({
   userId,
@@ -62,7 +30,7 @@ export const createRecognition = async ({
     );
   }
 
-  const imageUrl = await saveImage(file);
+  const imageUrl = await saveImage('recognitions', file);
 
   console.log('Creating recognition:', {
     userId,
@@ -84,14 +52,7 @@ export const createRecognition = async ({
     // If database creation fails, remove the
     // image that was already saved.
     try {
-      const imagePath = path.resolve(
-        imageUrl.replace(
-          /^\/uploads\//,
-          'uploads/',
-        ),
-      );
-
-      await fs.unlink(imagePath);
+      await deleteImage(imageUrl);
     } catch (deleteError) {
       console.error(
         'Failed to delete image after database error:',
@@ -184,15 +145,8 @@ export const deleteRecognition = async (
   });
 
   if (recognition.imageUrl) {
-    const imagePath = path.resolve(
-      recognition.imageUrl.replace(
-        /^\/uploads\//,
-        'uploads/',
-      ),
-    );
-
     try {
-      await fs.unlink(imagePath);
+      await deleteImage(recognition.imageUrl);
     } catch (error) {
       console.error(
         'Failed to delete recognition image:',

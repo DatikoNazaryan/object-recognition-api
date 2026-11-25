@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import {
-  getUsers,
   login,
   register,
   removeUser,
@@ -25,7 +24,6 @@ router.post(
 );
 
 router.post('/login', validate(loginSchema), login,);
-router.get('/users', getUsers,);
 router.post('/me', authMiddleware, validate(updateUserSchema), updateUser,);
 router.post('/me/avatar', authMiddleware, avatarUpload.single('avatar'), updateAvatar,);
 router.delete('/me', authMiddleware, removeUser,);

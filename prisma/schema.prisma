@@ -32,3 +32,10 @@ model Recognition {
   @@index([userId])
   @@index([createdAt])
 }
+
+// Keep small uploads in Postgres: Render Free's filesystem is temporary.
+model StoredImage {
+  path        String @id
+  contentType String
+  data        Bytes
+}

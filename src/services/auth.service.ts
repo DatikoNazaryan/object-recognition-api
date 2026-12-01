@@ -1,4 +1,4 @@
-import { saveImage, deleteImage } from './image-storage.service.js';
+import { saveImage, deleteImage, deleteLocalImage } from './image-storage.service.js';
 
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
@@ -243,32 +243,41 @@ export const updateUserAvatar = async (
 export const deleteUser = async (
   userId: string,
 ): Promise<void> => {
-  const user = await prisma.user.findUnique({
-    where: {
-      id: userId,
-    },
-    select: {
-      id: true,
-      avatar: true,
-    },
+  const imagePaths = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: {
+        avatar: true,
+        recognitions: { select: { imageUrl: true } },
+      },
+    });
+
+    if (!user) {
+      throw new Error('USER_NOT_FOUND');
+    }
+
+    const paths = [...new Set(
+      [user.avatar, ...user.recognitions.map(({ imageUrl }) => imageUrl)]
+        .filter((imagePath): imagePath is string => imagePath !== null),
+    )];
+
+    if (paths.length > 0) {
+      await tx.storedImage.deleteMany({ where: { path: { in: paths } } });
+    }
+
+    // Recognition rows are removed by the User foreign key's ON DELETE CASCADE.
+    // Keep image cleanup in the same transaction so either all DB data is removed
+    // or the account, history and images remain available for a retry.
+    await tx.user.delete({ where: { id: userId } });
+    return paths;
   });
 
-  if (!user) {
-    throw new Error('USER_NOT_FOUND');
-  }
-
-  await prisma.user.delete({
-    where: {
-      id: userId,
-    },
-  });
-
-  if (user.avatar) {
+  for (const imagePath of imagePaths) {
     try {
-      await deleteImage(user.avatar);
+      await deleteLocalImage(imagePath);
     } catch (error) {
       console.error(
-        'Failed to delete user avatar:',
+        'Failed to delete legacy user image:',
         error,
       );
     }

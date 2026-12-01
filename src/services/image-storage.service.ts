@@ -21,6 +21,11 @@ export const deleteImage = async (imagePath: string): Promise<void> => {
   const result = await prisma.storedImage.deleteMany({ where: { path: imagePath } });
   if (result.count > 0) return;
 
+  await deleteLocalImage(imagePath);
+};
+
+export const deleteLocalImage = async (imagePath: string): Promise<void> => {
+  if (!/^\/uploads\/(avatars|recognitions)\/[^/]+$/.test(imagePath)) return;
   // Existing local uploads continue to work during local development.
   const root = path.resolve('uploads');
   const filePath = path.resolve(`.${imagePath}`);
